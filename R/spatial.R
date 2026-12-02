@@ -75,13 +75,26 @@
 #'   when `fix_issues = TRUE`. Default `1e4` (1 hectare).
 #' @param output_format Serialization format for the cleaned shapes, `"rds"` or
 #'   `"qs2"`. The latter requires the optional qs2 package. Default `"rds"`.
+#' @param prefix File name prefix for the cleaned outputs. The per-level shapes
+#'   are written as `{prefix}_{level}` and the long shapes as
+#'   `{prefix}_{level}_long_shape`. With the default `"spatial_global"` the long
+#'   shapes keep their existing names, `spatial_{level}_long_shape`.
+#' @param iso3 Optional character vector of country codes to keep. When given,
+#'   each layer is filtered to these countries straight after it is read, so
+#'   the checks, repairs and outputs cover only them. Matching ignores case.
+#'   Default `NULL` keeps every country.
+#' @param iso_col Column holding the country code that `iso3` is matched
+#'   against. Given as in the source or in snake case, so `"ISO_3_CODE"` and
+#'   `"iso_3_code"` are the same column. Default `"iso_3_code"`.
 #' @param verbose Whether to print a cli progress summary. Default `TRUE`.
 #'
 #' @return `output_dir`, invisibly. The function's outputs are the files it
 #'   writes (`{ext}` is `output_format`):
 #' \itemize{
-#'   \item `spatial_global_{level}.{ext}`: cleaned per-level shapes;
-#'   \item `spatial_{level}_long_shape.{ext}`: year-expanded shapes (ADM1, ADM2);
+#'   \item `{prefix}_{level}.{ext}`: cleaned per-level shapes;
+#'   \item `{prefix}_{level}_long_shape.{ext}`: year-expanded shapes (ADM1,
+#'     ADM2), named `spatial_{level}_long_shape.{ext}` under the default
+#'     prefix;
 #'   \item `checks/spatial_*_{level}_*.csv`: any validity/duplicate issues.
 #' }
 #'
@@ -89,6 +102,14 @@
 #' \dontrun{
 #' # an Esri geodatabase with the GLOBAL_ADM* layers
 #' process_spatial("path/to/who.gdb", output_dir = "outputs/spatial")
+#'
+#' # the same geodatabase cut to two countries, written as spatial_afgpak_*
+#' process_spatial(
+#'   "path/to/who.gdb",
+#'   output_dir = "outputs/spatial",
+#'   prefix = "spatial_afgpak",
+#'   iso3 = c("AFG", "PAK")
+#' )
 #'
 #' # a folder of shapefiles named adm0.shp / adm1.shp / adm2.shp
 #' process_spatial(
@@ -112,6 +133,9 @@ process_spatial <- function(
   fix_issues = TRUE,
   sliver_area = 1e4,
   output_format = "rds",
+  prefix = "spatial_global",
+  iso3 = NULL,
+  iso_col = "iso_3_code",
   verbose = TRUE
 ) {
   # ---- validate -------------------------------------------------------------
@@ -148,6 +172,26 @@ process_spatial <- function(
   ) {
     cli::cli_abort("{.arg sliver_area} must be a single non-negative number.")
   }
+  if (
+    !is.character(prefix) || length(prefix) != 1L || is.na(prefix) ||
+      !nzchar(prefix)
+  ) {
+    cli::cli_abort("{.arg prefix} must be a single non-empty string.")
+  }
+  if (
+    !is.null(iso3) &&
+      (!is.character(iso3) || length(iso3) == 0L || anyNA(iso3))
+  ) {
+    cli::cli_abort(
+      "{.arg iso3} must be {.code NULL} or a character vector with no NA."
+    )
+  }
+  if (
+    !is.character(iso_col) || length(iso_col) != 1L || is.na(iso_col) ||
+      !nzchar(iso_col)
+  ) {
+    cli::cli_abort("{.arg iso_col} must be a single non-empty string.")
+  }
 
   # ---- set up the checks folder ---------------------------------------------
   checks_dir <- file.path(output_dir, "checks")
@@ -162,6 +206,9 @@ process_spatial <- function(
     }
     shapes <- .spatial_read_layer(input_path, layers[[level]]) |>
       .spatial_rename_guid(level)
+    if (!is.null(iso3)) {
+      shapes <- .spatial_filter_iso(shapes, iso3, iso_col, level)
+    }
     if (identical(level, "adm1")) {
       shapes <- .spatial_somalia_fix(shapes)
     }
@@ -175,7 +222,8 @@ process_spatial <- function(
       fix_issues = fix_issues,
       sliver_area = sliver_area,
       verbose = verbose,
-      output_format = output_format
+      output_format = output_format,
+      prefix = prefix
     )
     if (isTRUE(verbose)) {
       cli::cli_process_done(msg_done = "Processed and checked {.field {level}}")
@@ -343,6 +391,41 @@ process_spatial <- function(
   data
 }
 
+#' Keep only the rows whose country code is in `iso3`
+#'
+#' `iso_col` is snake-cased to match the columns `.spatial_read_layer()` leaves.
+#' Aborts when the column is absent or nothing matches; warns when some codes
+#' have no rows at this level.
+#'
+#' @keywords internal
+#' @noRd
+.spatial_filter_iso <- function(data, iso3, iso_col, level) {
+  col <- janitor::make_clean_names(iso_col)
+  if (!col %in% names(data)) {
+    cli::cli_abort(c(
+      "The {.field {level}} layer has no {.field {col}} column to filter on.",
+      "i" = "Set {.arg iso_col} to the column holding the country code."
+    ))
+  }
+
+  codes <- toupper(data[[col]])
+  wanted <- unique(toupper(iso3))
+  out <- data[codes %in% wanted, ]
+
+  if (nrow(out) == 0L) {
+    cli::cli_abort(
+      "No {.field {level}} rows have {.field {col}} in {.val {wanted}}."
+    )
+  }
+  absent <- setdiff(wanted, codes)
+  if (length(absent) > 0L) {
+    cli::cli_warn(
+      "No {.field {level}} rows for {length(absent)} code{?s}: {.val {absent}}."
+    )
+  }
+  out
+}
+
 #' Apply the Somalia ADM1 end-date special case
 #'
 #' One Somalia province shape carries an open-ended `enddate`; cap its
@@ -381,7 +464,8 @@ process_spatial <- function(
   fix_issues,
   sliver_area,
   verbose,
-  output_format
+  output_format,
+  prefix = "spatial_global"
 ) {
   .spatial_check(data, level, checks_dir)
 
@@ -400,8 +484,11 @@ process_spatial <- function(
 
   .polis_write(
     data,
-    file.path(output_dir, paste0("spatial_global_", level, ".", output_format))
+    file.path(output_dir, paste0(prefix, "_", level, ".", output_format))
   )
+
+  # the default prefix keeps the long shapes' existing spatial_{level} names
+  long_prefix <- if (identical(prefix, "spatial_global")) "spatial" else prefix
 
   if (level %in% c("adm1", "adm2")) {
     long_shape <- create_long_shape(data, level, checks_dir = checks_dir)
@@ -409,7 +496,7 @@ process_spatial <- function(
       long_shape,
       file.path(
         output_dir,
-        paste0("spatial_", level, "_long_shape.", output_format)
+        paste0(long_prefix, "_", level, "_long_shape.", output_format)
       )
     )
   }

@@ -114,6 +114,7 @@ write_spatial_gpkg <- function(dir) {
 
   adm0 <- sf::st_sf(
     Adm0_Name = c("NIGERIA", "SOMALIA"),
+    Iso_3_Code = c("NGA", "SOM"),
     Guid = c("{A0-NGA}", "{A0-SOM}"),
     Startdate = c("2015-01-01", "2015-01-01"),
     Enddate = c("9999-12-31", "9999-12-31"),
@@ -122,6 +123,7 @@ write_spatial_gpkg <- function(dir) {
   adm1 <- sf::st_sf(
     Adm0_Name = c("NIGERIA", "SOMALIA"),
     Adm1_Name = c("BORNO", "BANADIR"),
+    Iso_3_Code = c("NGA", "SOM"),
     Adm0_Guid = c("{A0-NGA}", somalia_country),
     Guid = c("{A1-BOR}", somalia_province),
     Startdate = c("2015-01-01", "2015-01-01"),
@@ -132,6 +134,7 @@ write_spatial_gpkg <- function(dir) {
     Adm0_Name = "NIGERIA",
     Adm1_Name = "BORNO",
     Adm2_Name = "BOSSO",
+    Iso_3_Code = "NGA",
     Adm0_Guid = "{A0-NGA}",
     Adm1_Guid = "{A1-BOR}",
     Guid = "{A2-BOS}",

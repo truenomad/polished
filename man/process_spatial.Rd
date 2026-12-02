@@ -13,6 +13,9 @@ process_spatial(
   fix_issues = TRUE,
   sliver_area = 10000,
   output_format = "rds",
+  prefix = "spatial_global",
+  iso3 = NULL,
+  iso_col = "iso_3_code",
   verbose = TRUE
 )
 }
@@ -50,14 +53,30 @@ when \code{fix_issues = TRUE}. Default \code{1e4} (1 hectare).}
 \item{output_format}{Serialization format for the cleaned shapes, \code{"rds"} or
 \code{"qs2"}. The latter requires the optional qs2 package. Default \code{"rds"}.}
 
+\item{prefix}{File name prefix for the cleaned outputs. The per-level shapes
+are written as \verb{\{prefix\}_\{level\}} and the long shapes as
+\verb{\{prefix\}_\{level\}_long_shape}. With the default \code{"spatial_global"} the long
+shapes keep their existing names, \verb{spatial_\{level\}_long_shape}.}
+
+\item{iso3}{Optional character vector of country codes to keep. When given,
+each layer is filtered to these countries straight after it is read, so
+the checks, repairs and outputs cover only them. Matching ignores case.
+Default \code{NULL} keeps every country.}
+
+\item{iso_col}{Column holding the country code that \code{iso3} is matched
+against. Given as in the source or in snake case, so \code{"ISO_3_CODE"} and
+\code{"iso_3_code"} are the same column. Default \code{"iso_3_code"}.}
+
 \item{verbose}{Whether to print a cli progress summary. Default \code{TRUE}.}
 }
 \value{
 \code{output_dir}, invisibly. The function's outputs are the files it
 writes (\code{{ext}} is \code{output_format}):
 \itemize{
-\item \verb{spatial_global_\{level\}.\{ext\}}: cleaned per-level shapes;
-\item \verb{spatial_\{level\}_long_shape.\{ext\}}: year-expanded shapes (ADM1, ADM2);
+\item \verb{\{prefix\}_\{level\}.\{ext\}}: cleaned per-level shapes;
+\item \verb{\{prefix\}_\{level\}_long_shape.\{ext\}}: year-expanded shapes (ADM1,
+ADM2), named \verb{spatial_\{level\}_long_shape.\{ext\}} under the default
+prefix;
 \item \verb{checks/spatial_*_\{level\}_*.csv}: any validity/duplicate issues.
 }
 }
@@ -99,6 +118,14 @@ parts below \code{sliver_area};
 \dontrun{
 # an Esri geodatabase with the GLOBAL_ADM* layers
 process_spatial("path/to/who.gdb", output_dir = "outputs/spatial")
+
+# the same geodatabase cut to two countries, written as spatial_afgpak_*
+process_spatial(
+  "path/to/who.gdb",
+  output_dir = "outputs/spatial",
+  prefix = "spatial_afgpak",
+  iso3 = c("AFG", "PAK")
+)
 
 # a folder of shapefiles named adm0.shp / adm1.shp / adm2.shp
 process_spatial(
