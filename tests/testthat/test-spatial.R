@@ -157,6 +157,95 @@ testthat::test_that("process_spatial reads a container, repairs, transforms and 
   )
 })
 
+testthat::test_that("process_spatial filters to iso3 and names outputs by prefix", {
+  src_dir <- withr::local_tempdir()
+  out_dir <- withr::local_tempdir()
+  gpkg <- write_spatial_gpkg(src_dir)
+
+  # source-case column name and lower-case codes are both matched; a code with
+  # no rows warns once per level rather than aborting
+  warned <- character(0)
+  withCallingHandlers(
+    polished::process_spatial(
+      gpkg,
+      out_dir,
+      layers = c(adm0 = "GLOBAL_ADM0", adm1 = "GLOBAL_ADM1"),
+      prefix = "spatial_som",
+      iso3 = c("som", "xxx"),
+      iso_col = "ISO_3_CODE",
+      verbose = FALSE
+    ),
+    warning = function(w) {
+      warned <<- c(warned, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    }
+  )
+  testthat::expect_length(warned, 2L)
+  testthat::expect_match(warned, "XXX")
+
+  for (lvl in c("adm0", "adm1")) {
+    testthat::expect_true(
+      file.exists(file.path(out_dir, paste0("spatial_som_", lvl, ".rds")))
+    )
+  }
+  testthat::expect_true(
+    file.exists(file.path(out_dir, "spatial_som_adm1_long_shape.rds"))
+  )
+  testthat::expect_false(
+    file.exists(file.path(out_dir, "spatial_global_adm0.rds"))
+  )
+  testthat::expect_false(
+    file.exists(file.path(out_dir, "spatial_adm1_long_shape.rds"))
+  )
+
+  adm0 <- readRDS(file.path(out_dir, "spatial_som_adm0.rds"))
+  testthat::expect_identical(adm0$iso_3_code, "SOM")
+
+  # the Somalia end-date cap still runs on the filtered layer
+  adm1 <- readRDS(file.path(out_dir, "spatial_som_adm1.rds"))
+  testthat::expect_identical(adm1$year_end, 2021)
+
+  # adm2 holds only Nigeria, so filtering it to Somalia leaves nothing
+  testthat::expect_error(
+    polished::process_spatial(
+      gpkg,
+      out_dir,
+      layers = c(adm2 = "GLOBAL_ADM2"),
+      iso3 = "SOM",
+      verbose = FALSE
+    ),
+    "No"
+  )
+
+  # a missing column and bad arguments are rejected
+  testthat::expect_error(
+    polished::process_spatial(
+      gpkg,
+      out_dir,
+      iso3 = "NGA",
+      iso_col = "who_region",
+      verbose = FALSE
+    ),
+    "no .*who_region"
+  )
+  testthat::expect_error(
+    polished::process_spatial(gpkg, out_dir, iso3 = c("NGA", NA)),
+    "iso3"
+  )
+  testthat::expect_error(
+    polished::process_spatial(gpkg, out_dir, iso3 = character(0)),
+    "iso3"
+  )
+  testthat::expect_error(
+    polished::process_spatial(gpkg, out_dir, prefix = ""),
+    "prefix"
+  )
+  testthat::expect_error(
+    polished::process_spatial(gpkg, out_dir, iso3 = "NGA", iso_col = 1),
+    "iso_col"
+  )
+})
+
 testthat::test_that("process_spatial reads a folder source and rejects bad arguments", {
   src_dir <- withr::local_tempdir()
   out_dir <- withr::local_tempdir()

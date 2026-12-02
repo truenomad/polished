@@ -1,4 +1,12 @@
-# polished (development version)
+# polished 0.4.0
+
+* `process_spatial()` can now clean a subset of countries and name its
+  outputs. `iso3` keeps only the listed country codes, matched against the
+  column named in `iso_col` (default `"iso_3_code"`), straight after each
+  layer is read, so the checks and repairs run on those countries alone.
+  `prefix` sets the output file names, `{prefix}_{level}` and
+  `{prefix}_{level}_long_shape`. The defaults keep the existing names and
+  behaviour.
 
 * Repeated API IDs no longer abort year downloads or revision checks. Both
   use the existing latest-revision rule, with the first row retained on ties.
